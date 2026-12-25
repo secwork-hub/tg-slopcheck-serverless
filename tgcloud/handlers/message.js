@@ -1,0 +1,133 @@
+import { api, db } from 'sdk';
+import { sql } from 'sdk/db';
+import { checksMeta } from '../schema.js';
+import { analyzeText, formatReply } from '../lib/slopcheck.js';
+
+const MAX_LEN = 4000;
+
+const START_TEXT = [
+  'Пришли черновик (RU/EN) — проверю на невидимые символы, гомоглифы, хвосты вставки и AI-штампы.',
+  'Текст никуда не сохраняется. Считаются только дневные счётчики.',
+  'Канал и разборы: @prfabr',
+].join('\n');
+
+const HELP_TEXT = [
+  'Просто вставь текст до 4000 символов.',
+  'Шкала: 0 = чисто, 100 = плотный слоп.',
+  'Что ловим: invisible Unicode, смесь кириллицы/латиницы, oaicite/citeturn/cite, шаблонные RU/EN фразы.',
+  'Команды: /start, /help, /stats.',
+  'Канал и разборы: @prfabr',
+].join('\n');
+
+const SHARE_MARKUP = {
+  inline_keyboard: [[
+    {
+      text: 'Поделиться ботом',
+      url: 'https://t.me/share/url?url=https://t.me/prfabr_slopcheck_bot&text=' + encodeURIComponent('Проверяю тексты на AI-слоп за секунду — @prfabr_slopcheck_bot'),
+    },
+    {
+      text: 'Канал @prfabr',
+      url: 'https://t.me/prfabr',
+    },
+  ]],
+};
+
+async function formatStatsReply() {
+  const rows = await db.select().from(checksMeta).all();
+  let totalChecks = 0;
+  let totalDirty = 0;
+  let totalScore = 0;
+  const byLang = {};
+  for (const r of rows) {
+    const c = Number(r.checksCount || 0);
+    const d = Number(r.dirtyCount || 0);
+    const s = Number(r.totalScore || 0);
+    totalChecks += c;
+    totalDirty += d;
+    totalScore += s;
+    const lang = r.lang || 'unknown';
+    byLang[lang] = (byLang[lang] || 0) + c;
+  }
+  const avg = totalChecks > 0 ? Math.round(totalScore / totalChecks) : 0;
+  const cleanPct = totalChecks > 0 ? Math.round(((totalChecks - totalDirty) / totalChecks) * 100) : 0;
+  const langSummary = Object.entries(byLang)
+    .sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(', ') || 'нет данных';
+  return [
+    'Сводка @prfabr_slopcheck_bot (без текстов пользователей):',
+    `• Всего проверок: ${totalChecks}`,
+    `• Средний слоп-балл: ${avg}/100`,
+    `• Чистых текстов (0/100): ${cleanPct}%`,
+    `• Языки: ${langSummary}`,
+  ].join('\n');
+}
+
+async function recordMeta(lang, score) {
+  const day = new Date().toISOString().slice(0, 10);
+  const dirty = score > 0 ? 1 : 0;
+  await db.insert(checksMeta).values({
+    day,
+    lang,
+    checksCount: 1,
+    dirtyCount: dirty,
+    totalScore: score,
+  }).onConflictDoUpdate({
+    target: [checksMeta.day, checksMeta.lang],
+    set: {
+      checksCount: sql`${checksMeta.checksCount} + 1`,
+      dirtyCount: sql`${checksMeta.dirtyCount} + ${dirty}`,
+      totalScore: sql`${checksMeta.totalScore} + ${score}`,
+    },
+  }).run();
+}
+
+export default async function (message, ctx) {
+  const chatId = message?.chat?.id;
+  if (!chatId) return;
+
+  const text = typeof message.text === 'string' ? message.text.trim() : '';
+  if (!text) {
+    await api.sendMessage({
+      chat_id: chatId,
+      text: 'Нужен обычный текст. Вложения и пустые сообщения не разбираю.',
+    });
+    return;
+  }
+
+  if (text.startsWith('/start')) {
+    await api.sendMessage({ chat_id: chatId, text: START_TEXT });
+    return;
+  }
+
+  if (text.startsWith('/help')) {
+    await api.sendMessage({ chat_id: chatId, text: HELP_TEXT });
+    return;
+  }
+
+  if (text.startsWith('/stats')) {
+    try {
+      const statsReply = await formatStatsReply();
+      await api.sendMessage({ chat_id: chatId, text: statsReply, reply_markup: SHARE_MARKUP });
+    } catch (_err) {
+      await api.sendMessage({ chat_id: chatId, text: 'Сводка временно недоступна.' });
+    }
+    return;
+  }
+
+  const clipped = text.length > MAX_LEN ? text.slice(0, MAX_LEN) : text;
+  const result = analyzeText(clipped);
+
+  try {
+    await recordMeta(result.lang, result.score);
+  } catch (_err) {
+    // Counter failure must not block user reply.
+  }
+
+  let reply = formatReply(result);
+  if (text.length > MAX_LEN) {
+    reply += `\n(Проверены первые ${MAX_LEN} символов.)`;
+  }
+
+  await api.sendMessage({ chat_id: chatId, text: reply, reply_markup: SHARE_MARKUP });
+}
