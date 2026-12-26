@@ -42,10 +42,17 @@ export default async function (input, ctx) {
   }
 
   return {
+    version: result.version,
     score: result.score,
+    grade: result.grade,
     lang: result.lang,
     summary: result.summary,
     issues: result.issues,
+    categories: result.categories,
+    categoryCounts: result.categoryCounts,
+    excerpts: result.excerpts,
+    suggestions: result.suggestions,
+    stats: result.stats,
     matches,
     cleaned,
     removedInvisible,

@@ -7,9 +7,16 @@ Zero-dependency RU/EN AI-slop checker bot (**Bot + Inline Mode + Mini App**) bui
 ## Features
 - **Pure JS, zero npm runtime dependencies** — runs inside Telegram Serverless V8 isolates.
 - **Inline mode (`@prfabr_slopcheck_bot <text>`)** — score any snippet inside any group chat and optionally emit a cleaned copy.
-- **Zero-build Mini App Editor** (`public/index.html` + `tgcloud/endpoints/check.js`) — live highlighting of AI-slop phrases, invisible Unicode, mixed-script homoglyphs, and chat paste leftovers (`oaicite`, `citeturn`, `[cite: ...]`), plus one-tap cleanup.
+- **Zero-build Mini App Editor** (`public/index.html` + `tgcloud/endpoints/check.js`) — live highlighting of AI-slop phrases, invisible Unicode, mixed-script homoglyphs, and chat paste leftovers (`oaicite`, `citeturn`, `[cite: ...]`), plus category chips, rewrite tips, and one-tap cleanup.
 - **Privacy by design** — raw user text is never persisted; only aggregate daily counters (`checks_meta`) are stored.
 - **`/stats` command & inline share buttons** — ready to plug into editorial teams.
+
+## What's new in v2
+- **Markdown/HTML-aware preprocessing** — masks fenced code blocks (` ```...``` `, `~~~...~~~`), `<pre>`/`<code>`, inline code, markdown link URLs, raw URLs, and HTML tags with equal-length spacing so technical posts do not trigger false positives and match offsets stay exact.
+- **6 RU + EN rule categories** — `ai_cliche`, `bureaucracy`, `filler_intro`, `hype_buzzword`, `repetition_structure`, and `formatting_bloat`.
+- **Verdict grades & additive API fields** — `score` (0–100), `grade` (`clean` / `mild` / `sloppy` / `toxic`), `categories`, `categoryCounts`, `excerpts`, `suggestions`, and `stats`, while keeping all v1 fields intact.
+- **Actionable rewrite tips** — surfaced compactly in bot replies, inline output, and Mini App cards.
+- **Expanded test suite** — 26 tests using `node --test` (zero external dependencies).
 
 ## Deploy in 3 steps (`@tgcloud/cli`)
 1. Create a bot in `@BotFather`, enable **Serverless**, and enable inline mode with `/setinline`.
@@ -26,10 +33,16 @@ Zero-dependency RU/EN AI-slop checker bot (**Bot + Inline Mode + Mini App**) bui
 node --test test/slopcheck.test.mjs
 ```
 
----
-
 ## Русский
-Серверлес-бот для Telegram (`@tgcloud/cli`) без единой npm-зависимости: обычный чат, **inline-режим** (`@prfabr_slopcheck_bot <текст>`) и **Mini App редактор** с подсветкой штампов и очисткой мусора вставки в один клик. Тексты пользователей не сохраняются — хранятся только агрегаты по дням.
+Серверлес-бот для Telegram (`@tgcloud/cli`) без единой npm-зависимости: обычный чат, **inline-режим** (`@prfabr_slopcheck_bot <текст>`) и **Mini App редактор** с подсветкой штампов и очисткой мусора вставки в один клик.
+
+В **v2** добавлены:
+- препроцессинг Markdown/Habr/vc.ru/HTML (код, inline-код и URL игнорируются без сдвига позиций подсветки);
+- 6 RU/EN категорий (`ai_cliche`, `bureaucracy`, `filler_intro`, `hype_buzzword`, `repetition_structure`, `formatting_bloat`);
+- грейды вердикта (`clean` / `mild` / `sloppy` / `toxic`), фрагменты (`excerpts`) и практичные советы по замене (`suggestions`) — полностью аддитивно к контракту v1;
+- 26 автотестов на `node --test`.
+
+Тексты пользователей не сохраняются — хранятся только агрегаты по дням.
 
 - Живое демо: [`@prfabr_slopcheck_bot`](https://t.me/prfabr_slopcheck_bot)
 - Канал и разборы: [`@prfabr`](https://t.me/prfabr)

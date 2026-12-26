@@ -42,7 +42,7 @@ export default async function (inlineQuery, ctx) {
         title: 'Проверка RU/EN текста на AI-слоп (0–100)',
         description: 'Набери: @prfabr_slopcheck_bot <твой текст>',
         input_message_content: {
-          message_text: 'Проверяю RU/EN черновики на AI-слоп, невидимые символы, гомоглифы и хвосты копипасты (0–100). Тексты не сохраняются.\n\nПопробовать: @prfabr_slopcheck_bot',
+          message_text: 'Проверяю RU/EN черновики на AI-слоп, невидимые символы, гомоглифы и хвосты копипасты (0–100). Код и URL игнорируются. Тексты не сохраняются.\n\nПопробовать: @prfabr_slopcheck_bot',
         },
         reply_markup: INLINE_BUTTONS,
       }],
@@ -68,7 +68,7 @@ export default async function (inlineQuery, ctx) {
   const results = [{
     type: 'article',
     id: 'score',
-    title: `Слоп-балл: ${result.score}/100`,
+    title: `Слоп-балл: ${result.score}/100 (${result.grade})`,
     description: result.summary,
     input_message_content: {
       message_text: verdictText,

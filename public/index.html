@@ -29,6 +29,10 @@
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     h1 { font-size: 18px; margin: 0; letter-spacing: -0.02em; }
     .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; }
+    .badge-clean { color: var(--green); border-color: rgba(34, 197, 94, 0.45); }
+    .badge-mild { color: var(--cyan); border-color: rgba(56, 189, 248, 0.45); }
+    .badge-sloppy { color: var(--amber); border-color: rgba(245, 158, 11, 0.45); }
+    .badge-toxic { color: var(--red); border-color: rgba(239, 68, 68, 0.45); }
     textarea {
       width: 100%;
       min-height: 150px;
@@ -61,14 +65,32 @@
       border: 1px solid var(--border);
       background: var(--surface);
     }
-    .score-line { display: flex; align-items: baseline; gap: 10px; }
+    .score-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
     .score-num { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; }
     .score-clean { color: var(--green); }
     .score-mid { color: var(--amber); }
     .score-high { color: var(--red); }
     .muted { color: var(--muted); font-size: 13px; }
-    .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 12px 0 6px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .pill { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: #1d2430; border: 1px solid var(--border); }
+    .cat-chip {
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: var(--text);
+    }
+    .cat-chip b { color: var(--cyan); margin-left: 4px; font-weight: 600; }
+    .tips { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+    .tips li {
+      font-size: 13px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: #0e1116;
+      border: 1px solid var(--border);
+    }
     .preview {
       margin-top: 10px;
       padding: 10px;
@@ -79,8 +101,18 @@
       font-size: 14px;
     }
     mark { border-radius: 4px; padding: 0 2px; color: #fff; }
-    mark.ai_slop { background: rgba(245, 158, 11, 0.35); border-bottom: 1px solid var(--amber); }
-    mark.invisible_unicode, mark.paste_leftover, mark.homoglyph { background: rgba(239, 68, 68, 0.38); border-bottom: 1px solid var(--red); }
+    mark.ai_slop, mark.ai_cliche, mark.bureaucracy, mark.filler_intro, mark.hype_buzzword {
+      background: rgba(245, 158, 11, 0.35);
+      border-bottom: 1px solid var(--amber);
+    }
+    mark.repetition_structure, mark.formatting_bloat {
+      background: rgba(56, 189, 248, 0.28);
+      border-bottom: 1px solid var(--cyan);
+    }
+    mark.invisible_unicode, mark.paste_leftover, mark.homoglyph {
+      background: rgba(239, 68, 68, 0.38);
+      border-bottom: 1px solid var(--red);
+    }
     footer { margin-top: 16px; text-align: center; font-size: 12px; color: var(--muted); }
     footer a { color: var(--cyan); text-decoration: none; }
     .hidden { display: none; }
@@ -90,9 +122,9 @@
   <div class="wrap">
     <header>
       <h1>SlopCheck Editor</h1>
-      <span class="badge">0 = чисто · 100 = слоп</span>
+      <span class="badge">v2 · 0 = чисто · 100 = слоп</span>
     </header>
-    <textarea id="input" maxlength="4000" placeholder="Вставь русский или английский черновик (до 4000 символов). Текст никуда не сохраняется."></textarea>
+    <textarea id="input" maxlength="4000" placeholder="Вставь RU/EN черновик (до 4000 символов). Markdown-код и URL не дают ложных срабатываний. Текст не сохраняется."></textarea>
     <div class="row">
       <button id="checkBtn" class="btn-primary">Проверить</button>
       <button id="cleanBtn" class="btn-secondary" disabled>Очистить мусор</button>
@@ -102,10 +134,19 @@
       <div class="score-line">
         <span id="scoreNum" class="score-num">0</span>
         <span class="muted">/ 100</span>
+        <span id="gradeBadge" class="badge badge-clean">clean</span>
         <span id="langBadge" class="badge">ru</span>
       </div>
       <div id="summary" style="margin-top:4px"></div>
+      <div id="catWrap" class="hidden">
+        <div class="section-label">Категории</div>
+        <div id="catChips" class="pills"></div>
+      </div>
       <div id="pills" class="pills"></div>
+      <div id="tipsWrap" class="hidden">
+        <div class="section-label">Что поправить</div>
+        <ul id="tipsList" class="tips"></ul>
+      </div>
       <div id="preview" class="preview"></div>
     </div>
     <footer>
@@ -123,10 +164,24 @@
       const errEl = document.getElementById('error');
       const resEl = document.getElementById('result');
       const scoreNum = document.getElementById('scoreNum');
+      const gradeBadge = document.getElementById('gradeBadge');
       const langBadge = document.getElementById('langBadge');
       const summaryEl = document.getElementById('summary');
+      const catWrap = document.getElementById('catWrap');
+      const catChips = document.getElementById('catChips');
       const pillsEl = document.getElementById('pills');
+      const tipsWrap = document.getElementById('tipsWrap');
+      const tipsList = document.getElementById('tipsList');
       const previewEl = document.getElementById('preview');
+
+      const CAT_LABELS = {
+        ai_cliche: 'AI-штампы',
+        bureaucracy: 'Канцелярит',
+        filler_intro: 'Вода/вступления',
+        hype_buzzword: 'Хайп',
+        repetition_structure: 'Повторы',
+        formatting_bloat: 'Разметка',
+      };
 
       let lastCleaned = '';
 
@@ -164,10 +219,33 @@
         errEl.classList.add('hidden');
         resEl.classList.remove('hidden');
         const score = Number(data.score || 0);
+        const grade = data.grade || (score === 0 ? 'clean' : score < 25 ? 'mild' : score < 55 ? 'sloppy' : 'toxic');
         scoreNum.textContent = String(score);
         scoreNum.className = 'score-num ' + (score === 0 ? 'score-clean' : score < 55 ? 'score-mid' : 'score-high');
+        gradeBadge.textContent = grade;
+        gradeBadge.className = 'badge badge-' + grade;
         langBadge.textContent = data.lang || 'unknown';
         summaryEl.textContent = data.summary || '';
+
+        catChips.textContent = '';
+        const cats = data.categories || {};
+        const activeCats = Object.entries(cats).filter(function (pair) { return pair[1] && pair[1].count > 0; });
+        if (activeCats.length > 0) {
+          catWrap.classList.remove('hidden');
+          for (const pair of activeCats) {
+            const key = pair[0];
+            const info = pair[1];
+            const chip = document.createElement('span');
+            chip.className = 'cat-chip';
+            chip.textContent = info.label || CAT_LABELS[key] || key;
+            const b = document.createElement('b');
+            b.textContent = '×' + info.count;
+            chip.appendChild(b);
+            catChips.appendChild(chip);
+          }
+        } else {
+          catWrap.classList.add('hidden');
+        }
 
         pillsEl.textContent = '';
         for (const issue of (data.issues || [])) {
@@ -175,6 +253,19 @@
           span.className = 'pill';
           span.textContent = issue.detail || issue.category;
           pillsEl.appendChild(span);
+        }
+
+        tipsList.textContent = '';
+        const tips = data.suggestions || [];
+        if (tips.length > 0) {
+          tipsWrap.classList.remove('hidden');
+          for (const tip of tips) {
+            const li = document.createElement('li');
+            li.textContent = tip;
+            tipsList.appendChild(li);
+          }
+        } else {
+          tipsWrap.classList.add('hidden');
         }
 
         renderPreview(text, data.matches || []);
