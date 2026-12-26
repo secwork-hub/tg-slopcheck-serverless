@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeText } from '../tgcloud/lib/slopcheck.js';
+import { analyzeText, cleanText, findMatches } from '../tgcloud/lib/slopcheck.js';
 
 test('clean text scores 0', () => {
   const r = analyzeText('Починили утечку памяти в воркере и убрали лишний ретрай. Тесты зелёные.');
@@ -33,4 +33,19 @@ test('detects mixed-script homoglyphs', () => {
 test('detects chat paste leftovers', () => {
   const r = analyzeText('Claim here [oaicite:1] and citeturn0search2');
   assert.ok(r.issues.some((i) => i.category === 'paste_leftover'));
+});
+
+test('cleanText removes invisible chars and paste leftovers', () => {
+  const res = cleanText('Hi\u200B there [oaicite:2] citeturn0search1');
+  assert.equal(res.cleaned, 'Hi there');
+  assert.equal(res.removedInvisible, 1);
+  assert.equal(res.removedPaste, 2);
+});
+
+test('findMatches returns sorted spans for highlighting', () => {
+  const spans = findMatches('In this ever-evolving world\u200B [oaicite:1]');
+  assert.ok(spans.length >= 3);
+  for (let i = 1; i < spans.length; i++) {
+    assert.ok(spans[i].start >= spans[i - 1].start);
+  }
 });

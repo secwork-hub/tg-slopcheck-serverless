@@ -7,29 +7,35 @@ const MAX_LEN = 4000;
 
 const START_TEXT = [
   'Пришли черновик (RU/EN) — проверю на невидимые символы, гомоглифы, хвосты вставки и AI-штампы.',
+  'Inline в любом чате: @prfabr_slopcheck_bot <текст>',
   'Текст никуда не сохраняется. Считаются только дневные счётчики.',
   'Канал и разборы: @prfabr',
 ].join('\n');
 
 const HELP_TEXT = [
-  'Просто вставь текст до 4000 символов.',
+  'Просто вставь текст до 4000 символов или вызови inline в любом чате: @prfabr_slopcheck_bot <текст>.',
   'Шкала: 0 = чисто, 100 = плотный слоп.',
   'Что ловим: invisible Unicode, смесь кириллицы/латиницы, oaicite/citeturn/cite, шаблонные RU/EN фразы.',
   'Команды: /start, /help, /stats.',
   'Канал и разборы: @prfabr',
 ].join('\n');
 
+const MINI_APP_URL = ''; // Set to your deployed https://app<ID>.tgcloud.ai/ URL after push
+
 const SHARE_MARKUP = {
-  inline_keyboard: [[
-    {
-      text: 'Поделиться ботом',
-      url: 'https://t.me/share/url?url=https://t.me/prfabr_slopcheck_bot&text=' + encodeURIComponent('Проверяю тексты на AI-слоп за секунду — @prfabr_slopcheck_bot'),
-    },
-    {
-      text: 'Канал @prfabr',
-      url: 'https://t.me/prfabr',
-    },
-  ]],
+  inline_keyboard: [
+    [
+      {
+        text: 'Поделиться ботом',
+        url: 'https://t.me/share/url?url=https://t.me/prfabr_slopcheck_bot&text=' + encodeURIComponent('Проверяю тексты на AI-слоп за секунду — @prfabr_slopcheck_bot'),
+      },
+      {
+        text: 'Канал @prfabr',
+        url: 'https://t.me/prfabr',
+      },
+    ],
+    ...(MINI_APP_URL ? [[{ text: 'Открыть редактор (Mini App)', web_app: { url: MINI_APP_URL } }]] : []),
+  ],
 };
 
 async function formatStatsReply() {
@@ -96,7 +102,7 @@ export default async function (message, ctx) {
   }
 
   if (text.startsWith('/start')) {
-    await api.sendMessage({ chat_id: chatId, text: START_TEXT });
+    await api.sendMessage({ chat_id: chatId, text: START_TEXT, reply_markup: SHARE_MARKUP });
     return;
   }
 

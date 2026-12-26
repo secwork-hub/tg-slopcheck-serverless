@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SlopCheck — Антислоп-редактор</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0c0e12;
+      --surface: #141820;
+      --border: #252b36;
+      --text: #e8ecf2;
+      --muted: #8b95a7;
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    h1 { font-size: 18px; margin: 0; letter-spacing: -0.02em; }
+    .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; }
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      resize: vertical;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--cyan); }
+    .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    button {
+      flex: 1 1 140px;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 10px;
+      font: 600 14px/1.2 inherit;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--cyan); color: #061018; }
+    .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .card {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .score-line { display: flex; align-items: baseline; gap: 10px; }
+    .score-num { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; }
+    .score-clean { color: var(--green); }
+    .score-mid { color: var(--amber); }
+    .score-high { color: var(--red); }
+    .muted { color: var(--muted); font-size: 13px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .pill { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: #1d2430; border: 1px solid var(--border); }
+    .preview {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #0e1116;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 14px;
+    }
+    mark { border-radius: 4px; padding: 0 2px; color: #fff; }
+    mark.ai_slop { background: rgba(245, 158, 11, 0.35); border-bottom: 1px solid var(--amber); }
+    mark.invisible_unicode, mark.paste_leftover, mark.homoglyph { background: rgba(239, 68, 68, 0.38); border-bottom: 1px solid var(--red); }
+    footer { margin-top: 16px; text-align: center; font-size: 12px; color: var(--muted); }
+    footer a { color: var(--cyan); text-decoration: none; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>SlopCheck Editor</h1>
+      <span class="badge">0 = чисто · 100 = слоп</span>
+    </header>
+    <textarea id="input" maxlength="4000" placeholder="Вставь русский или английский черновик (до 4000 символов). Текст никуда не сохраняется."></textarea>
+    <div class="row">
+      <button id="checkBtn" class="btn-primary">Проверить</button>
+      <button id="cleanBtn" class="btn-secondary" disabled>Очистить мусор</button>
+    </div>
+    <div id="error" class="card hidden muted"></div>
+    <div id="result" class="card hidden">
+      <div class="score-line">
+        <span id="scoreNum" class="score-num">0</span>
+        <span class="muted">/ 100</span>
+        <span id="langBadge" class="badge">ru</span>
+      </div>
+      <div id="summary" style="margin-top:4px"></div>
+      <div id="pills" class="pills"></div>
+      <div id="preview" class="preview"></div>
+    </div>
+    <footer>
+      Разборы антислопа и автоматизации — <a href="https://t.me/prfabr" target="_blank" rel="noopener">@prfabr</a>
+    </footer>
+  </div>
+  <script>
+    (function () {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) { tg.ready(); tg.expand(); }
+
+      const inputEl = document.getElementById('input');
+      const checkBtn = document.getElementById('checkBtn');
+      const cleanBtn = document.getElementById('cleanBtn');
+      const errEl = document.getElementById('error');
+      const resEl = document.getElementById('result');
+      const scoreNum = document.getElementById('scoreNum');
+      const langBadge = document.getElementById('langBadge');
+      const summaryEl = document.getElementById('summary');
+      const pillsEl = document.getElementById('pills');
+      const previewEl = document.getElementById('preview');
+
+      let lastCleaned = '';
+
+      function showError(msg) {
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+      }
+
+      function renderPreview(text, matches) {
+        previewEl.textContent = '';
+        if (!matches || !matches.length) {
+          previewEl.textContent = text;
+          return;
+        }
+        let cursor = 0;
+        const sorted = matches.slice().sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+        for (const m of sorted) {
+          if (m.start < cursor || m.end <= m.start) continue;
+          if (m.start > cursor) {
+            previewEl.appendChild(document.createTextNode(text.slice(cursor, m.start)));
+          }
+          const mark = document.createElement('mark');
+          mark.className = m.category || 'ai_slop';
+          mark.title = m.label || m.category;
+          mark.textContent = m.category === 'invisible_unicode' ? '⌷' : text.slice(m.start, m.end);
+          previewEl.appendChild(mark);
+          cursor = m.end;
+        }
+        if (cursor < text.length) {
+          previewEl.appendChild(document.createTextNode(text.slice(cursor)));
+        }
+      }
+
+      function renderResult(text, data) {
+        errEl.classList.add('hidden');
+        resEl.classList.remove('hidden');
+        const score = Number(data.score || 0);
+        scoreNum.textContent = String(score);
+        scoreNum.className = 'score-num ' + (score === 0 ? 'score-clean' : score < 55 ? 'score-mid' : 'score-high');
+        langBadge.textContent = data.lang || 'unknown';
+        summaryEl.textContent = data.summary || '';
+
+        pillsEl.textContent = '';
+        for (const issue of (data.issues || [])) {
+          const span = document.createElement('span');
+          span.className = 'pill';
+          span.textContent = issue.detail || issue.category;
+          pillsEl.appendChild(span);
+        }
+
+        renderPreview(text, data.matches || []);
+        lastCleaned = typeof data.cleaned === 'string' ? data.cleaned : text;
+        cleanBtn.disabled = !(data.removedInvisible > 0 || data.removedPaste > 0);
+      }
+
+      checkBtn.addEventListener('click', function () {
+        const text = inputEl.value.trim();
+        if (!text) { showError('Вставь текст для проверки.'); return; }
+        if (!tg || !tg.Serverless || typeof tg.Serverless.call !== 'function') {
+          showError('Открой редактор внутри Telegram (@prfabr_slopcheck_bot), чтобы вызвать serverless-проверку.');
+          return;
+        }
+        checkBtn.disabled = true;
+        errEl.classList.add('hidden');
+        tg.Serverless.call('check', { text }, function (err, data) {
+          checkBtn.disabled = false;
+          if (err) {
+            showError('Ошибка проверки: ' + (err.message || err.type || 'unknown'));
+            return;
+          }
+          renderResult(text, data);
+        });
+      });
+
+      cleanBtn.addEventListener('click', function () {
+        if (!lastCleaned) return;
+        inputEl.value = lastCleaned;
+        cleanBtn.disabled = true;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(lastCleaned).catch(function () {});
+        }
+        if (tg && tg.HapticFeedback) {
+          tg.HapticFeedback.notificationOccurred('success');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

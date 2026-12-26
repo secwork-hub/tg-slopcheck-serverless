@@ -187,3 +187,69 @@ export function formatReply(result) {
   lines.push('Разборы антислопа и автоматизации — @prfabr');
   return lines.join('\n');
 }
+
+/**
+ * Strip invisible Unicode and chat paste leftovers, returning cleaned text and counts.
+ */
+export function cleanText(input) {
+  let text = typeof input === 'string' ? input : '';
+  const removedInvisible = countMatches(INVISIBLE_RE, text);
+  text = text.replace(INVISIBLE_RE, '');
+
+  let removedPaste = 0;
+  for (const p of PASTE_LEFTOVER_PATTERNS) {
+    const c = countMatches(p.re, text);
+    if (c > 0) {
+      removedPaste += c;
+      text = text.replace(p.re, ' ');
+    }
+  }
+  const cleaned = text.replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n').trim();
+  return { cleaned, removedInvisible, removedPaste };
+}
+
+/**
+ * Find exact character spans of invisible chars, homoglyphs, paste leftovers, and AI-slop phrases.
+ */
+export function findMatches(input) {
+  const text = typeof input === 'string' ? input : '';
+  const spans = [];
+
+  const scanRe = (re, category, label) => {
+    const rx = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    let m;
+    while ((m = rx.exec(text)) !== null) {
+      if (m[0].length === 0) break;
+      spans.push({ start: m.index, end: m.index + m[0].length, category, label: label || m[0] });
+    }
+  };
+
+  scanRe(INVISIBLE_RE, 'invisible_unicode', 'невидимый символ');
+  for (const p of PASTE_LEFTOVER_PATTERNS) {
+    scanRe(p.re, 'paste_leftover', p.label);
+  }
+  for (const p of [...RU_SLOP_PATTERNS, ...EN_SLOP_PATTERNS]) {
+    scanRe(p.re, 'ai_slop', p.label);
+  }
+
+  // Mixed-script homoglyphs (outside URLs)
+  const urlRanges = [];
+  const urx = new RegExp(URL_RE.source, 'gi');
+  let um;
+  while ((um = urx.exec(text)) !== null) {
+    urlRanges.push([um.index, um.index + um[0].length]);
+  }
+  const wrx = new RegExp(WORD_RE.source, 'gu');
+  let wm;
+  while ((wm = wrx.exec(text)) !== null) {
+    const s = wm.index;
+    const e = s + wm[0].length;
+    if (urlRanges.some(([us, ue]) => s >= us && e <= ue)) continue;
+    if (CYRILLIC_RE.test(wm[0]) && LATIN_RE.test(wm[0])) {
+      spans.push({ start: s, end: e, category: 'homoglyph', label: wm[0] });
+    }
+  }
+
+  spans.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  return spans;
+}
