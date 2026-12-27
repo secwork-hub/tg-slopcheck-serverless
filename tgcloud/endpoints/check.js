@@ -1,7 +1,7 @@
 import { db, EndpointError } from 'sdk';
 import { sql } from 'sdk/db';
 import { checksMeta } from '../schema.js';
-import { analyzeText, cleanText, findMatches } from '../lib/slopcheck.js';
+import { analyzeText, cleanText, compareTexts, findMatches } from '../lib/slopcheck.js';
 
 const MAX_LEN = 4000;
 
@@ -35,13 +35,21 @@ export default async function (input, ctx) {
   const matches = findMatches(clipped);
   const { cleaned, removedInvisible, removedPaste } = cleanText(clipped);
 
+  const rawBefore = typeof input?.beforeText === 'string' ? input.beforeText : '';
+  const trimmedBefore = rawBefore.trim();
+  let comparison;
+  if (trimmedBefore) {
+    const clippedBefore = trimmedBefore.length > MAX_LEN ? trimmedBefore.slice(0, MAX_LEN) : trimmedBefore;
+    comparison = compareTexts(clippedBefore, clipped);
+  }
+
   try {
     await recordMeta(result.lang, result.score);
   } catch (_err) {
     // Aggregate counter failure must not break editor check.
   }
 
-  return {
+  const response = {
     version: result.version,
     score: result.score,
     grade: result.grade,
@@ -58,4 +66,10 @@ export default async function (input, ctx) {
     removedInvisible,
     removedPaste,
   };
+
+  if (comparison) {
+    response.comparison = comparison;
+  }
+
+  return response;
 }

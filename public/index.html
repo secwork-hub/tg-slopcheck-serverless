@@ -16,6 +16,7 @@
       --amber: #f59e0b;
       --red: #ef4444;
       --green: #22c55e;
+      --emerald: #10b981;
     }
     * { box-sizing: border-box; }
     body {
@@ -26,16 +27,53 @@
       font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     .wrap { max-width: 680px; margin: 0 auto; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
     h1 { font-size: 18px; margin: 0; letter-spacing: -0.02em; }
-    .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; }
+    .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--border); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
     .badge-clean { color: var(--green); border-color: rgba(34, 197, 94, 0.45); }
     .badge-mild { color: var(--cyan); border-color: rgba(56, 189, 248, 0.45); }
     .badge-sloppy { color: var(--amber); border-color: rgba(245, 158, 11, 0.45); }
     .badge-toxic { color: var(--red); border-color: rgba(239, 68, 68, 0.45); }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      margin-bottom: 12px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .mode-btn {
+      flex: none;
+      padding: 8px 12px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font: 600 13px/1.2 inherit;
+      cursor: pointer;
+    }
+    .mode-btn.active {
+      background: #1f2633;
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin: 0 0 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .compare-grid { display: grid; gap: 10px; }
     textarea {
       width: 100%;
-      min-height: 150px;
+      min-height: 140px;
       padding: 12px;
       border-radius: 12px;
       border: 1px solid var(--border);
@@ -57,6 +95,13 @@
     }
     .btn-primary { background: var(--cyan); color: #061018; }
     .btn-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .btn-share {
+      margin-top: 12px;
+      width: 100%;
+      background: rgba(16, 185, 129, 0.12);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
     button:disabled { opacity: 0.5; cursor: default; }
     .card {
       margin-top: 14px;
@@ -65,6 +110,46 @@
       border: 1px solid var(--border);
       background: var(--surface);
     }
+
+    .delta-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: #0e1116;
+      border: 1px solid var(--border);
+    }
+    .delta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .delta-improved {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+    .delta-regressed {
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+    .delta-neutral {
+      color: var(--muted);
+      background: #1d2430;
+      border: 1px solid var(--border);
+    }
+    .delta-meta { font-size: 13px; color: var(--muted); }
+
     .score-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
     .score-num { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; }
     .score-clean { color: var(--green); }
@@ -74,6 +159,16 @@
     .section-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 12px 0 6px; }
     .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .pill { font-size: 12px; padding: 3px 8px; border-radius: 8px; background: #1d2430; border: 1px solid var(--border); }
+    .pill-resolved {
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.12);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .pill-new {
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
     .cat-chip {
       font-size: 12px;
       padding: 3px 9px;
@@ -113,6 +208,25 @@
       background: rgba(239, 68, 68, 0.38);
       border-bottom: 1px solid var(--red);
     }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%) translateY(16px);
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: #0f2920;
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.5);
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
     footer { margin-top: 16px; text-align: center; font-size: 12px; color: var(--muted); }
     footer a { color: var(--cyan); text-decoration: none; }
     .hidden { display: none; }
@@ -122,15 +236,50 @@
   <div class="wrap">
     <header>
       <h1>SlopCheck Editor</h1>
-      <span class="badge">v2 · 0 = чисто · 100 = слоп</span>
+      <span class="badge">v2.1 · 0 = чисто · 100 = слоп</span>
     </header>
-    <textarea id="input" maxlength="4000" placeholder="Вставь RU/EN черновик (до 4000 символов). Markdown-код и URL не дают ложных срабатываний. Текст не сохраняется."></textarea>
+
+    <div class="mode-switch" role="tablist" aria-label="Режим проверки">
+      <button id="modeSingleBtn" class="mode-btn active" type="button" role="tab" aria-selected="true">Проверка</button>
+      <button id="modeCompareBtn" class="mode-btn" type="button" role="tab" aria-selected="false">До / После</button>
+    </div>
+
+    <div id="singlePane">
+      <textarea id="input" maxlength="4000" placeholder="Вставь RU/EN черновик (до 4000 символов). Markdown-код и URL не дают ложных срабатываний. Текст не сохраняется."></textarea>
+    </div>
+
+    <div id="comparePane" class="compare-grid hidden">
+      <div>
+        <label class="field-label" for="beforeInput">До правки</label>
+        <textarea id="beforeInput" maxlength="4000" placeholder="Исходный черновик до редактирования..."></textarea>
+      </div>
+      <div>
+        <label class="field-label" for="afterInput">После правки</label>
+        <textarea id="afterInput" maxlength="4000" placeholder="Отредактированный вариант..."></textarea>
+      </div>
+    </div>
+
     <div class="row">
       <button id="checkBtn" class="btn-primary">Проверить</button>
       <button id="cleanBtn" class="btn-secondary" disabled>Очистить мусор</button>
     </div>
+
     <div id="error" class="card hidden muted"></div>
+
     <div id="result" class="card hidden">
+      <div id="deltaBanner" class="delta-banner hidden">
+        <span id="deltaPill" class="delta-pill delta-neutral">0 → 0 (0)</span>
+        <span id="deltaSummary" class="delta-meta"></span>
+      </div>
+      <div id="resolvedWrap" class="hidden">
+        <div class="section-label">Убраны категории</div>
+        <div id="resolvedPills" class="pills"></div>
+      </div>
+      <div id="newWrap" class="hidden">
+        <div class="section-label">Появились категории</div>
+        <div id="newPills" class="pills"></div>
+      </div>
+
       <div class="score-line">
         <span id="scoreNum" class="score-num">0</span>
         <span class="muted">/ 100</span>
@@ -148,21 +297,44 @@
         <ul id="tipsList" class="tips"></ul>
       </div>
       <div id="preview" class="preview"></div>
+      <button id="shareBtn" class="btn-share" type="button">Скопировать бейдж</button>
     </div>
+
     <footer>
       Разборы антислопа и автоматизации — <a href="https://t.me/prfabr" target="_blank" rel="noopener">@prfabr</a>
     </footer>
   </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">Скопировано</div>
+
   <script>
     (function () {
       const tg = window.Telegram && window.Telegram.WebApp;
       if (tg) { tg.ready(); tg.expand(); }
 
+      const modeSingleBtn = document.getElementById('modeSingleBtn');
+      const modeCompareBtn = document.getElementById('modeCompareBtn');
+      const singlePane = document.getElementById('singlePane');
+      const comparePane = document.getElementById('comparePane');
+
       const inputEl = document.getElementById('input');
+      const beforeInputEl = document.getElementById('beforeInput');
+      const afterInputEl = document.getElementById('afterInput');
+
       const checkBtn = document.getElementById('checkBtn');
       const cleanBtn = document.getElementById('cleanBtn');
+      const shareBtn = document.getElementById('shareBtn');
       const errEl = document.getElementById('error');
       const resEl = document.getElementById('result');
+
+      const deltaBanner = document.getElementById('deltaBanner');
+      const deltaPill = document.getElementById('deltaPill');
+      const deltaSummary = document.getElementById('deltaSummary');
+      const resolvedWrap = document.getElementById('resolvedWrap');
+      const resolvedPills = document.getElementById('resolvedPills');
+      const newWrap = document.getElementById('newWrap');
+      const newPills = document.getElementById('newPills');
+
       const scoreNum = document.getElementById('scoreNum');
       const gradeBadge = document.getElementById('gradeBadge');
       const langBadge = document.getElementById('langBadge');
@@ -173,6 +345,7 @@
       const tipsWrap = document.getElementById('tipsWrap');
       const tipsList = document.getElementById('tipsList');
       const previewEl = document.getElementById('preview');
+      const toastEl = document.getElementById('toast');
 
       const CAT_LABELS = {
         ai_cliche: 'AI-штампы',
@@ -183,11 +356,62 @@
         formatting_bloat: 'Разметка',
       };
 
+      const GRADE_LABELS_RU = {
+        clean: 'чистый текст',
+        mild: 'почти чисто',
+        sloppy: 'есть слоп',
+        toxic: 'тяжёлый слоп',
+      };
+
+      let mode = 'single';
       let lastCleaned = '';
+      let lastBadgeText = '';
+      let toastTimer = null;
+
+      function formatSignedDelta(delta) {
+        if (delta < 0) return '−' + Math.abs(delta);
+        if (delta > 0) return '+' + delta;
+        return '0';
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg || 'Скопировано';
+        toastEl.classList.add('show');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toastEl.classList.remove('show');
+        }, 1800);
+      }
+
+      function setMode(nextMode) {
+        mode = nextMode;
+        const isCompare = mode === 'compare';
+        modeSingleBtn.classList.toggle('active', !isCompare);
+        modeSingleBtn.setAttribute('aria-selected', String(!isCompare));
+        modeCompareBtn.classList.toggle('active', isCompare);
+        modeCompareBtn.setAttribute('aria-selected', String(isCompare));
+        singlePane.classList.toggle('hidden', isCompare);
+        comparePane.classList.toggle('hidden', !isCompare);
+        checkBtn.textContent = isCompare ? 'Сравнить' : 'Проверить';
+        errEl.classList.add('hidden');
+      }
 
       function showError(msg) {
         errEl.textContent = msg;
         errEl.classList.remove('hidden');
+      }
+
+      function buildBadgeText(data) {
+        if (data.comparison && data.comparison.before && data.comparison.after) {
+          const b = data.comparison.before.score;
+          const a = data.comparison.after.score;
+          const d = formatSignedDelta(data.comparison.scoreDelta);
+          return 'Slop Score: ' + b + ' → ' + a + ' (' + d + ') — проверено в @prfabr_slopcheck_bot';
+        }
+        const score = Number(data.score || 0);
+        const grade = data.grade || (score === 0 ? 'clean' : score < 25 ? 'mild' : score < 55 ? 'sloppy' : 'toxic');
+        const label = GRADE_LABELS_RU[grade] || grade;
+        return 'Slop Score: ' + score + '/100 (' + label + ') — проверено в @prfabr_slopcheck_bot';
       }
 
       function renderPreview(text, matches) {
@@ -215,9 +439,60 @@
         }
       }
 
+      function renderComparison(comparison) {
+        if (!comparison) {
+          deltaBanner.classList.add('hidden');
+          resolvedWrap.classList.add('hidden');
+          newWrap.classList.add('hidden');
+          return;
+        }
+        deltaBanner.classList.remove('hidden');
+        const beforeScore = comparison.before ? comparison.before.score : 0;
+        const afterScore = comparison.after ? comparison.after.score : 0;
+        const delta = Number(comparison.scoreDelta || 0);
+        deltaPill.textContent = beforeScore + ' → ' + afterScore + ' (' + formatSignedDelta(delta) + ')';
+        deltaPill.className = 'delta-pill ' + (
+          comparison.improved ? 'delta-improved' : delta > 0 ? 'delta-regressed' : 'delta-neutral'
+        );
+        const wordDelta = Number(comparison.wordDelta || 0);
+        const wordLabel = wordDelta === 0 ? '' : ' · слов: ' + formatSignedDelta(wordDelta);
+        deltaSummary.textContent = (comparison.summaryRu || '') + wordLabel;
+
+        resolvedPills.textContent = '';
+        const resolved = comparison.resolvedCategories || [];
+        if (resolved.length > 0) {
+          resolvedWrap.classList.remove('hidden');
+          for (const key of resolved) {
+            const span = document.createElement('span');
+            span.className = 'pill pill-resolved';
+            span.textContent = '✓ ' + (CAT_LABELS[key] || key);
+            resolvedPills.appendChild(span);
+          }
+        } else {
+          resolvedWrap.classList.add('hidden');
+        }
+
+        newPills.textContent = '';
+        const added = comparison.newCategories || [];
+        if (added.length > 0) {
+          newWrap.classList.remove('hidden');
+          for (const key of added) {
+            const span = document.createElement('span');
+            span.className = 'pill pill-new';
+            span.textContent = '+ ' + (CAT_LABELS[key] || key);
+            newPills.appendChild(span);
+          }
+        } else {
+          newWrap.classList.add('hidden');
+        }
+      }
+
       function renderResult(text, data) {
         errEl.classList.add('hidden');
         resEl.classList.remove('hidden');
+
+        renderComparison(data.comparison);
+
         const score = Number(data.score || 0);
         const grade = data.grade || (score === 0 ? 'clean' : score < 25 ? 'mild' : score < 55 ? 'sloppy' : 'toxic');
         scoreNum.textContent = String(score);
@@ -271,36 +546,90 @@
         renderPreview(text, data.matches || []);
         lastCleaned = typeof data.cleaned === 'string' ? data.cleaned : text;
         cleanBtn.disabled = !(data.removedInvisible > 0 || data.removedPaste > 0);
+        lastBadgeText = buildBadgeText(data);
       }
 
+      modeSingleBtn.addEventListener('click', function () { setMode('single'); });
+      modeCompareBtn.addEventListener('click', function () { setMode('compare'); });
+
       checkBtn.addEventListener('click', function () {
-        const text = inputEl.value.trim();
-        if (!text) { showError('Вставь текст для проверки.'); return; }
+        let payload;
+        let targetText;
+        if (mode === 'compare') {
+          const beforeText = beforeInputEl.value.trim();
+          const afterText = afterInputEl.value.trim();
+          if (!beforeText || !afterText) {
+            showError('Заполни оба поля: «До правки» и «После правки».');
+            return;
+          }
+          payload = { text: afterText, beforeText: beforeText };
+          targetText = afterText;
+        } else {
+          const text = inputEl.value.trim();
+          if (!text) { showError('Вставь текст для проверки.'); return; }
+          payload = { text: text };
+          targetText = text;
+        }
+
         if (!tg || !tg.Serverless || typeof tg.Serverless.call !== 'function') {
           showError('Открой редактор внутри Telegram (@prfabr_slopcheck_bot), чтобы вызвать serverless-проверку.');
           return;
         }
         checkBtn.disabled = true;
         errEl.classList.add('hidden');
-        tg.Serverless.call('check', { text }, function (err, data) {
+        tg.Serverless.call('check', payload, function (err, data) {
           checkBtn.disabled = false;
           if (err) {
             showError('Ошибка проверки: ' + (err.message || err.type || 'unknown'));
             return;
           }
-          renderResult(text, data);
+          renderResult(targetText, data);
         });
       });
 
       cleanBtn.addEventListener('click', function () {
         if (!lastCleaned) return;
-        inputEl.value = lastCleaned;
+        if (mode === 'compare') {
+          afterInputEl.value = lastCleaned;
+        } else {
+          inputEl.value = lastCleaned;
+        }
         cleanBtn.disabled = true;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(lastCleaned).catch(function () {});
         }
         if (tg && tg.HapticFeedback) {
           tg.HapticFeedback.notificationOccurred('success');
+        }
+        showToast('Очищено и скопировано');
+      });
+
+      shareBtn.addEventListener('click', function () {
+        if (!lastBadgeText) return;
+        const done = function () {
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.notificationOccurred('success');
+          }
+          showToast('Скопировано');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(lastBadgeText).then(done).catch(function () {
+            showToast('Не удалось скопировать');
+          });
+        } else {
+          const tmp = document.createElement('textarea');
+          tmp.value = lastBadgeText;
+          tmp.style.position = 'fixed';
+          tmp.style.opacity = '0';
+          document.body.appendChild(tmp);
+          tmp.select();
+          try {
+            document.execCommand('copy');
+            done();
+          } catch (_e) {
+            showToast('Не удалось скопировать');
+          }
+          document.body.removeChild(tmp);
         }
       });
     })();
