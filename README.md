@@ -11,6 +11,12 @@ Zero-dependency RU/EN AI-slop checker bot (**Bot + Inline Mode + Mini App**) bui
 - **Privacy by design** — raw user text is never persisted; only aggregate daily counters (`checks_meta`) are stored.
 - **`/stats` command & inline share buttons** — ready to plug into editorial teams.
 
+## What's new in v2.1
+- **Before / After Compare mode** — `compareTexts(beforeText, afterText)` in `tgcloud/lib/slopcheck.js` computes `scoreDelta`, `improved`, `wordDelta`, `resolvedCategories`, `newCategories`, and RU/EN summaries with zero dependencies.
+- **Additive `beforeText` API support** — `POST /check` (and `tg.Serverless.call('check', { text: afterText, beforeText })`) returns `comparison` alongside all existing single-text fields.
+- **Mini App Compare tab & Shareable Score Badge** — switch between **«Проверка»** and **«До / После»** to see an emerald delta pill (e.g. `72 → 18 (−54)`) and resolved categories, and copy a compact share snippet via **«Скопировать бейдж»** with toast confirmation.
+- **Expanded test suite** — 33 tests using `node --test` (zero external dependencies).
+
 ## What's new in v2
 - **Markdown/HTML-aware preprocessing** — masks fenced code blocks (` ```...``` `, `~~~...~~~`), `<pre>`/`<code>`, inline code, markdown link URLs, raw URLs, and HTML tags with equal-length spacing so technical posts do not trigger false positives and match offsets stay exact.
 - **6 RU + EN rule categories** — `ai_cliche`, `bureaucracy`, `filler_intro`, `hype_buzzword`, `repetition_structure`, and `formatting_bloat`.
@@ -35,6 +41,12 @@ node --test test/slopcheck.test.mjs
 
 ## Русский
 Серверлес-бот для Telegram (`@tgcloud/cli`) без единой npm-зависимости: обычный чат, **inline-режим** (`@prfabr_slopcheck_bot <текст>`) и **Mini App редактор** с подсветкой штампов и очисткой мусора вставки в один клик.
+
+В **v2.1** добавлены:
+- режим сравнения **«До / После»** (`compareTexts(beforeText, afterText)`) с расчётом дельты балла, дельты слов, убранных/новых категорий и RU/EN сводок;
+- аддитивное поле `beforeText` в endpoint `check` — возвращает `comparison` без поломки существующего контракта одиночной проверки;
+- переключатель **«Проверка» / «До / После»** в Mini App с дельта-бейдж-баннером и кнопкой **«Скопировать бейдж»** (с тостом «Скопировано»);
+- 33 автотеста на `node --test`.
 
 В **v2** добавлены:
 - препроцессинг Markdown/Habr/vc.ru/HTML (код, inline-код и URL игнорируются без сдвига позиций подсветки);

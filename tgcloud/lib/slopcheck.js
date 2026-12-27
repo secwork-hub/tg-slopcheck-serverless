@@ -1,4 +1,4 @@
-// Deterministic pure-JS RU/EN slop analyzer (v2). Zero dependencies, zero FS, zero raw-text storage.
+// Deterministic pure-JS RU/EN slop analyzer (v2.1). Zero dependencies, zero FS, zero raw-text storage.
 
 const INVISIBLE_RE = /[\u200B-\u200D\u2060-\u206F\uFEFF\u00AD\u2800\u3164]/g;
 const URL_RE = /https?:\/\/\S+|www\.\S+/gi;
@@ -556,6 +556,66 @@ export function findMatches(input) {
 
   spans.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
   return spans;
+}
+
+function formatSignedDelta(delta) {
+  if (delta < 0) return `−${Math.abs(delta)}`;
+  if (delta > 0) return `+${delta}`;
+  return '0';
+}
+
+export function compareTexts(beforeText, afterText) {
+  const before = analyzeText(beforeText);
+  const after = analyzeText(afterText);
+  const scoreDelta = after.score - before.score;
+  const improved = after.score < before.score;
+  const wordDelta = (after.stats.wordCount || 0) - (before.stats.wordCount || 0);
+
+  const resolvedCategories = CATEGORY_ORDER.filter(
+    (k) => (before.categories[k]?.count || 0) > 0 && (after.categories[k]?.count || 0) === 0
+  );
+  const newCategories = CATEGORY_ORDER.filter(
+    (k) => (before.categories[k]?.count || 0) === 0 && (after.categories[k]?.count || 0) > 0
+  );
+
+  const deltaStr = formatSignedDelta(scoreDelta);
+  let summaryRu;
+  let summaryEn;
+
+  if (improved) {
+    const resolvedRu = resolvedCategories.length
+      ? ` Убраны категории: ${resolvedCategories.map((k) => CATEGORY_META[k].label).join(', ')}.`
+      : '';
+    const resolvedEn = resolvedCategories.length
+      ? ` Resolved: ${resolvedCategories.map((k) => CATEGORY_META[k].labelEn).join(', ')}.`
+      : '';
+    summaryRu = `Стало чище: ${before.score} → ${after.score} (${deltaStr}).${resolvedRu}`;
+    summaryEn = `Improved: ${before.score} → ${after.score} (${deltaStr}).${resolvedEn}`;
+  } else if (scoreDelta > 0) {
+    const addedRu = newCategories.length
+      ? ` Новые категории: ${newCategories.map((k) => CATEGORY_META[k].label).join(', ')}.`
+      : '';
+    const addedEn = newCategories.length
+      ? ` New: ${newCategories.map((k) => CATEGORY_META[k].labelEn).join(', ')}.`
+      : '';
+    summaryRu = `Слоп вырос: ${before.score} → ${after.score} (${deltaStr}).${addedRu}`;
+    summaryEn = `Regressed: ${before.score} → ${after.score} (${deltaStr}).${addedEn}`;
+  } else {
+    summaryRu = `Без изменений по баллу: ${before.score} → ${after.score} (0).`;
+    summaryEn = `No score change: ${before.score} → ${after.score} (0).`;
+  }
+
+  return {
+    before,
+    after,
+    scoreDelta,
+    improved,
+    wordDelta,
+    resolvedCategories,
+    newCategories,
+    summaryRu,
+    summaryEn,
+  };
 }
 
 export { CATEGORY_META, CATEGORY_ORDER };

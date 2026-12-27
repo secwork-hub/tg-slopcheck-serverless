@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import {
   analyzeText,
   cleanText,
+  compareTexts,
   findMatches,
   formatReply,
   preprocessText,
@@ -227,4 +228,96 @@ test('endpoint and handler contracts include v2 fields additively', () => {
   const inlineSrc = fs.readFileSync(new URL('../tgcloud/handlers/inline_query.js', import.meta.url), 'utf8');
   assert.ok(inlineSrc.includes('answerInlineQuery'));
   assert.ok(inlineSrc.includes('result.grade'));
+});
+
+test('compareTexts reports improvement with negative scoreDelta and wordDelta', () => {
+  const before = 'В современном мире важно отметить, что инновационный подход и комплексное решение играют важную роль.';
+  const after = 'Сократили время ответа API с 420 мс до 95 мс.';
+  const cmp = compareTexts(before, after);
+  assert.ok(cmp.before.score > 0);
+  assert.equal(cmp.after.score, 0);
+  assert.ok(cmp.scoreDelta < 0, `expected negative scoreDelta, got ${cmp.scoreDelta}`);
+  assert.equal(cmp.scoreDelta, cmp.after.score - cmp.before.score);
+  assert.equal(cmp.improved, true);
+  assert.equal(cmp.wordDelta, cmp.after.stats.wordCount - cmp.before.stats.wordCount);
+  assert.ok(cmp.wordDelta < 0);
+});
+
+test('compareTexts reports regression with positive scoreDelta and newCategories', () => {
+  const before = 'We migrated the worker queue to Postgres and dropped latency by 40%.';
+  const after = 'In today’s fast-paced world, let’s dive in and delve into this game-changer paradigm shift.';
+  const cmp = compareTexts(before, after);
+  assert.equal(cmp.before.score, 0);
+  assert.ok(cmp.after.score > 0);
+  assert.ok(cmp.scoreDelta > 0);
+  assert.equal(cmp.improved, false);
+  assert.ok(cmp.newCategories.includes('ai_cliche'));
+  assert.ok(cmp.newCategories.includes('filler_intro'));
+  assert.ok(cmp.newCategories.includes('hype_buzzword'));
+  assert.equal(cmp.resolvedCategories.length, 0);
+});
+
+test('compareTexts reports zero delta for identical texts', () => {
+  const txt = 'Важно отметить, что это позволяет ускорить сборку.';
+  const cmp = compareTexts(txt, txt);
+  assert.equal(cmp.scoreDelta, 0);
+  assert.equal(cmp.improved, false);
+  assert.equal(cmp.wordDelta, 0);
+  assert.deepEqual(cmp.resolvedCategories, []);
+  assert.deepEqual(cmp.newCategories, []);
+});
+
+test('compareTexts populates resolvedCategories only when count drops to zero', () => {
+  const before = 'Важно отметить, что инновационный подход и комплексное решение работают.';
+  const after = 'Комплексное решение работает стабильно.';
+  const cmp = compareTexts(before, after);
+  assert.ok(cmp.resolvedCategories.includes('filler_intro'));
+  assert.ok(cmp.resolvedCategories.includes('hype_buzzword'));
+  assert.ok(!cmp.resolvedCategories.includes('bureaucracy'));
+  assert.equal(cmp.improved, true);
+});
+
+test('compareTexts formats RU and EN summaries for all three states', () => {
+  const dirty = 'В современном мире важно отметить инновационный подход.';
+  const clean = 'Выкатили релиз без ошибок.';
+
+  const imp = compareTexts(dirty, clean);
+  assert.match(imp.summaryRu, /Стало чище: \d+ → \d+ \(−\d+\)/);
+  assert.match(imp.summaryEn, /Improved: \d+ → \d+ \(−\d+\)/);
+
+  const reg = compareTexts(clean, dirty);
+  assert.match(reg.summaryRu, /Слоп вырос: \d+ → \d+ \(\+\d+\)/);
+  assert.match(reg.summaryEn, /Regressed: \d+ → \d+ \(\+\d+\)/);
+
+  const same = compareTexts(clean, clean);
+  assert.match(same.summaryRu, /Без изменений по баллу: 0 → 0 \(0\)/);
+  assert.match(same.summaryEn, /No score change: 0 → 0 \(0\)/);
+});
+
+test('compareTexts handles empty and nullish inputs safely', () => {
+  const cmpEmpty = compareTexts('', '   ');
+  assert.equal(cmpEmpty.before.score, 0);
+  assert.equal(cmpEmpty.after.score, 0);
+  assert.equal(cmpEmpty.scoreDelta, 0);
+  assert.equal(cmpEmpty.improved, false);
+  assert.equal(cmpEmpty.wordDelta, 0);
+
+  const cmpNull = compareTexts(null, undefined);
+  assert.equal(cmpNull.scoreDelta, 0);
+  assert.deepEqual(cmpNull.resolvedCategories, []);
+  assert.deepEqual(cmpNull.newCategories, []);
+});
+
+test('v2.1 contract: check.js and Mini App support beforeText compare and share badge', () => {
+  const checkSrc = fs.readFileSync(new URL('../tgcloud/endpoints/check.js', import.meta.url), 'utf8');
+  assert.ok(checkSrc.includes('compareTexts'));
+  assert.ok(checkSrc.includes('beforeText'));
+  assert.ok(checkSrc.includes('comparison'));
+
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('До / После'));
+  assert.ok(htmlSrc.includes('До правки'));
+  assert.ok(htmlSrc.includes('После правки'));
+  assert.ok(htmlSrc.includes('Скопировать бейдж'));
+  assert.ok(htmlSrc.includes('@prfabr_slopcheck_bot'));
 });
