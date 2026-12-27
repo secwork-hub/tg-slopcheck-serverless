@@ -61,3 +61,9 @@ node --test test/slopcheck.test.mjs
 - Портфолио: [`ameobius-ai.gitlab.io`](https://ameobius-ai.gitlab.io)
 
 MIT License
+
+## Related Zero-Dependency Tools
+
+- [mcp-budget](https://github.com/secwork-hub/mcp-budget) — Zero-dependency Rust CLI & GitHub Action auditing MCP, Skills, and Rules token budgets (`--format github`, `--format html`, redacted secret checks).
+- [audio-pack-qc](https://github.com/secwork-hub/audio-pack-qc) — Zero-dependency Rust CLI & GitHub Action for offline WAV BS.1770-4 LUFS, true peak & cover release pack QC.
+- [anti-slop-kit](https://github.com/secwork-hub/anti-slop-kit) — Controlled-language writing skills & deterministic prose linters.
