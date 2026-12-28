@@ -1,4 +1,6 @@
-// Deterministic pure-JS RU/EN slop analyzer (v2.1). Zero dependencies, zero FS, zero raw-text storage.
+// Deterministic pure-JS RU/EN slop analyzer (v2.2). Zero dependencies, zero FS, zero raw-text storage.
+
+export const VERSION = '2.2.0';
 
 const INVISIBLE_RE = /[\u200B-\u200D\u2060-\u206F\uFEFF\u00AD\u2800\u3164]/g;
 const URL_RE = /https?:\/\/\S+|www\.\S+/gi;
@@ -55,6 +57,173 @@ const CATEGORY_META = {
     tip: 'Уменьши количество жирного выделения, эмодзи и восклицательных знаков.',
   },
 };
+
+
+const PRESET_ORDER = ['general', 'telegram', 'habr', 'devto'];
+
+const PRESET_META = {
+  general: { label: 'Общий', labelEn: 'General' },
+  telegram: { label: 'Telegram', labelEn: 'Telegram' },
+  habr: { label: 'Хабр', labelEn: 'Habr' },
+  devto: { label: 'Dev.to', labelEn: 'Dev.to' },
+};
+
+const AI_OPENER_LINE_RE = /^(?:(?:конечно|разумеется|без\s+проблем|sure|certainly|of\s+course)[!,.\s]+(?:вот|here(?:'|’)?s|here\s+is)[^\n]*:)\s*(?:\r?\n|$)/iu;
+const AI_INTRO_CHECK_RE = /^(?:(?:конечно|разумеется|без\s+проблем|sure|certainly|of\s+course)[!,.\s]+(?:вот|here(?:'|’)?s|here\s+is)|в\s+современном\s+мире|давайте\s+разбер[её]мся|в\s+этой\s+статье\s+(?:мы\s+)?рассмотрим|let(?:'|’)?s\s+dive\s+in|in\s+today(?:'|’)?s\s+fast[- ]paced\s+world)/iu;
+
+function normalizePreset(preset) {
+  if (typeof preset !== 'string') return 'general';
+  const norm = preset.trim().toLowerCase();
+  return PRESET_ORDER.includes(norm) ? norm : 'general';
+}
+
+function stripCodeAndLinks(raw) {
+  let out = raw.replace(FENCED_CODE_RE, blankOut);
+  out = out.replace(HTML_CODE_BLOCK_RE, blankOut);
+  out = out.replace(INLINE_CODE_RE, blankOut);
+  out = out.replace(MD_LINK_URL_RE, blankOut);
+  return out;
+}
+
+function hasAllCapsRun(maskedText) {
+  const tokens = maskedText.match(/[\p{L}\p{M}]+/gu) || [];
+  let streak = 0;
+  for (const tok of tokens) {
+    const isAllCaps = tok.length >= 2 && tok === tok.toUpperCase() && tok !== tok.toLowerCase();
+    if (isAllCaps) {
+      streak += 1;
+      if (streak >= 3) return true;
+    } else {
+      streak = 0;
+    }
+  }
+  return false;
+}
+
+function runPresetChecks(raw, masked, preset) {
+  const normalized = normalizePreset(preset);
+  if (normalized === 'general') {
+    return { preset: 'general', presetChecks: [], presetWarnings: 0 };
+  }
+
+  const checks = [];
+  const noCode = raw.replace(FENCED_CODE_RE, blankOut).replace(HTML_CODE_BLOCK_RE, blankOut).replace(INLINE_CODE_RE, blankOut);
+  const noCodeOrLinks = stripCodeAndLinks(raw);
+
+  if (normalized === 'telegram') {
+    if (raw.length <= 1024) {
+      checks.push({
+        id: 'tg_caption_length',
+        status: 'pass',
+        message: `Длина ${raw.length} симв. — укладывается в подпись к фото (≤ 1024).`,
+      });
+    } else if (raw.length <= 4096) {
+      checks.push({
+        id: 'tg_caption_length',
+        status: 'warn',
+        message: `Длина ${raw.length} симв. exceeds 1024-char photo caption limit, needs text post or cover URL.`,
+      });
+    } else {
+      checks.push({
+        id: 'tg_caption_length',
+        status: 'fail',
+        message: `Длина ${raw.length} симв. превышает лимит сообщения Telegram (4096 симв.).`,
+      });
+    }
+
+    const hashtags = masked.match(/(?:^|\s)#[\p{L}\p{N}_]+/gu) || [];
+    if (hashtags.length > 5) {
+      checks.push({
+        id: 'tg_hashtags',
+        status: 'warn',
+        message: `Слишком много хештегов (${hashtags.length} > 5). Оставь 2–5 профильных.`,
+      });
+    } else {
+      checks.push({
+        id: 'tg_hashtags',
+        status: 'pass',
+        message: `Хештегов в норме (${hashtags.length}/5).`,
+      });
+    }
+
+    const emojiCount = countMatches(EMOJI_RE, noCodeOrLinks.replace(URL_RE, blankOut));
+    if (emojiCount > 12) {
+      checks.push({
+        id: 'tg_emoji_flood',
+        status: 'warn',
+        message: `Перебор с эмодзи (${emojiCount} > 12) — пост выглядит как спам.`,
+      });
+    } else {
+      checks.push({
+        id: 'tg_emoji_flood',
+        status: 'pass',
+        message: `Эмодзи в норме (${emojiCount}/12).`,
+      });
+    }
+  } else if (normalized === 'habr') {
+    const hasUtm = /[?&]utm_/i.test(raw);
+    checks.push(
+      hasUtm
+        ? { id: 'habr_utm', status: 'fail', message: 'Найдены UTM-метки (?utm_ / &utm_) — удали перед публикацией на Хабре.' }
+        : { id: 'habr_utm', status: 'pass', message: 'UTM-меток нет.' }
+    );
+
+    const hasDiscordInvite = /discord\.(?:gg|com\/invite)\//i.test(raw);
+    checks.push(
+      hasDiscordInvite
+        ? { id: 'habr_discord_invite', status: 'fail', message: 'Найдена invite-ссылка Discord (discord.gg / discord.com/invite).' }
+        : { id: 'habr_discord_invite', status: 'pass', message: 'Invite-ссылок Discord нет.' }
+    );
+
+    const hasCaps = hasAllCapsRun(masked);
+    checks.push(
+      hasCaps
+        ? { id: 'habr_caps_run', status: 'warn', message: 'Найдена кликбейт-цепочка КАПСОМ (≥ 3 слов подряд).' }
+        : { id: 'habr_caps_run', status: 'pass', message: 'Кликбейт-КАПС не найден.' }
+    );
+  } else if (normalized === 'devto') {
+    const hasHeading = /^#{1,6}\s+\S/m.test(noCode);
+    if (raw.length >= 1200 && !hasHeading) {
+      checks.push({
+        id: 'devto_structure',
+        status: 'warn',
+        message: `Длинный пост (${raw.length} симв.) без подзаголовков # / ##.`,
+      });
+    } else {
+      checks.push({
+        id: 'devto_structure',
+        status: 'pass',
+        message: 'Структура заголовков в норме.',
+      });
+    }
+
+    const mdRemoved = noCode.replace(/\[[^\]]*\]\((?:https?:\/\/|www\.)[^)]+\)/gi, blankOut);
+    const bareUrls = (mdRemoved.match(/https?:\/\/\S+/gi) || []).filter((u) => u.length >= 24);
+    if (bareUrls.length >= 3) {
+      checks.push({
+        id: 'devto_bare_urls',
+        status: 'warn',
+        message: `Найдено ${bareUrls.length} голых длинных URL — оберни в Markdown-ссылки [текст](url).`,
+      });
+    } else {
+      checks.push({
+        id: 'devto_bare_urls',
+        status: 'pass',
+        message: `Голых длинных URL: ${bareUrls.length}.`,
+      });
+    }
+
+    const hasAiIntro = AI_INTRO_CHECK_RE.test(raw.trimStart());
+    checks.push(
+      hasAiIntro
+        ? { id: 'devto_ai_intro', status: 'warn', message: 'AI-вступление в начале черновика — начинай сразу с проблемы или результата.' }
+        : { id: 'devto_ai_intro', status: 'pass', message: 'AI-вступления в начале нет.' }
+    );
+  }
+
+  const presetWarnings = checks.filter((c) => c.status === 'warn' || c.status === 'fail').length;
+  return { preset: normalized, presetChecks: checks, presetWarnings };
+}
 
 const PASTE_LEFTOVER_PATTERNS = [
   { id: 'paste_oaicite', label: 'oaicite', re: /\[?\boaicite(?::\d+)?\]?/gi },
@@ -311,7 +480,8 @@ function initCategories() {
   return categories;
 }
 
-export function analyzeText(input) {
+export function analyzeText(input, options = {}) {
+  const preset = normalizePreset(options?.preset);
   const prep = preprocessText(input);
   const { raw, masked, wordCount } = prep;
   const lang = detectLang(masked.trim() ? masked : raw);
@@ -452,11 +622,21 @@ export function analyzeText(input) {
     summary = 'Плотный слоп. Выглядит как сырой копипаст из чата.';
   }
 
+  const presetResult = runPresetChecks(raw, masked, preset);
+  for (const check of presetResult.presetChecks) {
+    if (check.status === 'warn' || check.status === 'fail') {
+      addSuggestion(check.message);
+    }
+  }
+
   return {
     version: 2,
     score,
     grade,
     lang,
+    preset: presetResult.preset,
+    presetChecks: presetResult.presetChecks,
+    presetWarnings: presetResult.presetWarnings,
     issues,
     summary,
     categories,
@@ -521,8 +701,45 @@ export function cleanText(input) {
       text = text.replace(p.re, ' ');
     }
   }
-  const cleaned = text.replace(/[ \t]{2,}/g, ' ').replace(/ +\n/g, '\n').trim();
-  return { cleaned, removedInvisible, removedPaste };
+
+  // Remove conversational AI opener line ONLY at the very start of the text.
+  let removedOpeners = 0;
+  const openerMatch = text.match(AI_OPENER_LINE_RE);
+  if (openerMatch) {
+    removedOpeners = 1;
+    text = text.slice(openerMatch[0].length).replace(/^\s*\r?\n/, '');
+  }
+
+  // Normalize spacing & trailing whitespace strictly outside fenced code blocks.
+  let normalizedSpacing = 0;
+  const segments = text.split(/(```[\s\S]*?```|~~~[\s\S]*?~~~)/g);
+  const processed = segments.map((seg, idx) => {
+    if (idx % 2 === 1) return seg; // Fenced code block — keep verbatim.
+    let part = seg.replace(/\r\n/g, '\n');
+
+    const trailingHits = part.match(/[ \t]+\n/g);
+    if (trailingHits) {
+      normalizedSpacing += trailingHits.length;
+      part = part.replace(/[ \t]+\n/g, '\n');
+    }
+
+    const multiSpaceHits = part.match(/[ \t]{2,}/g);
+    if (multiSpaceHits) {
+      normalizedSpacing += multiSpaceHits.length;
+      part = part.replace(/[ \t]{2,}/g, ' ');
+    }
+
+    const multiNewlineHits = part.match(/\n{3,}/g);
+    if (multiNewlineHits) {
+      normalizedSpacing += multiNewlineHits.length;
+      part = part.replace(/\n{3,}/g, '\n\n');
+    }
+
+    return part;
+  });
+
+  const cleaned = processed.join('').replace(/[ \t]+$/g, '').trim();
+  return { cleaned, removedInvisible, removedPaste, removedOpeners, normalizedSpacing };
 }
 
 export function findMatches(input) {
@@ -564,9 +781,10 @@ function formatSignedDelta(delta) {
   return '0';
 }
 
-export function compareTexts(beforeText, afterText) {
-  const before = analyzeText(beforeText);
-  const after = analyzeText(afterText);
+export function compareTexts(beforeText, afterText, options = {}) {
+  const preset = normalizePreset(options?.preset);
+  const before = analyzeText(beforeText, { preset });
+  const after = analyzeText(afterText, { preset });
   const scoreDelta = after.score - before.score;
   const improved = after.score < before.score;
   const wordDelta = (after.stats.wordCount || 0) - (before.stats.wordCount || 0);
@@ -606,6 +824,7 @@ export function compareTexts(beforeText, afterText) {
   }
 
   return {
+    preset,
     before,
     after,
     scoreDelta,
@@ -618,4 +837,48 @@ export function compareTexts(beforeText, afterText) {
   };
 }
 
-export { CATEGORY_META, CATEGORY_ORDER };
+
+export function parseCompareCommand(text) {
+  if (typeof text !== 'string') return { ok: false, error: 'missing_separator' };
+  const stripped = text.trim().replace(/^\/compare(?:@[A-Za-z0-9_]+)?(?:\s+|$)/i, '');
+  if (!stripped) return { ok: false, error: 'missing_separator' };
+
+  const sepRe = /\r?\n[ \t]*---[ \t]*\r?\n|[ \t]+---[ \t]+/;
+  const match = sepRe.exec(stripped);
+  if (!match) return { ok: false, error: 'missing_separator' };
+
+  const before = stripped.slice(0, match.index).trim();
+  const after = stripped.slice(match.index + match[0].length).trim();
+  if (!before || !after) return { ok: false, error: 'missing_separator' };
+
+  return { ok: true, before, after };
+}
+
+export function formatCompareReply(comparison) {
+  const beforeScore = comparison?.before?.score ?? 0;
+  const afterScore = comparison?.after?.score ?? 0;
+  const deltaStr = formatSignedDelta(comparison?.scoreDelta ?? (afterScore - beforeScore));
+  const lines = [
+    `Сравнение «До / После»: ${beforeScore} → ${afterScore} (${deltaStr})`,
+  ];
+  if (comparison?.summaryRu) {
+    lines.push(comparison.summaryRu);
+  }
+  const beforeWords = comparison?.before?.stats?.wordCount ?? 0;
+  const afterWords = comparison?.after?.stats?.wordCount ?? 0;
+  const wordDelta = comparison?.wordDelta ?? (afterWords - beforeWords);
+  lines.push(`Слова: ${beforeWords} → ${afterWords} (${formatSignedDelta(wordDelta)})`);
+
+  if (comparison?.resolvedCategories?.length > 0) {
+    lines.push(`Убраны: ${comparison.resolvedCategories.map((k) => CATEGORY_META[k]?.label || k).join(', ')}`);
+  }
+  if (comparison?.newCategories?.length > 0) {
+    lines.push(`Новые: ${comparison.newCategories.map((k) => CATEGORY_META[k]?.label || k).join(', ')}`);
+  }
+
+  lines.push('');
+  lines.push('Разборы антислопа и автоматизации — @prfabr');
+  return lines.join('\n');
+}
+
+export { CATEGORY_META, CATEGORY_ORDER, PRESET_META, PRESET_ORDER };

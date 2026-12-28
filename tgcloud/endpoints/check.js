@@ -31,16 +31,17 @@ export default async function (input, ctx) {
     throw new EndpointError('Text is required', { code: 'EMPTY_TEXT' });
   }
   const clipped = trimmed.length > MAX_LEN ? trimmed.slice(0, MAX_LEN) : trimmed;
-  const result = analyzeText(clipped);
+  const preset = typeof input?.preset === 'string' ? input.preset : 'general';
+  const result = analyzeText(clipped, { preset });
   const matches = findMatches(clipped);
-  const { cleaned, removedInvisible, removedPaste } = cleanText(clipped);
+  const { cleaned, removedInvisible, removedPaste, removedOpeners, normalizedSpacing } = cleanText(clipped);
 
   const rawBefore = typeof input?.beforeText === 'string' ? input.beforeText : '';
   const trimmedBefore = rawBefore.trim();
   let comparison;
   if (trimmedBefore) {
     const clippedBefore = trimmedBefore.length > MAX_LEN ? trimmedBefore.slice(0, MAX_LEN) : trimmedBefore;
-    comparison = compareTexts(clippedBefore, clipped);
+    comparison = compareTexts(clippedBefore, clipped, { preset });
   }
 
   try {
@@ -54,6 +55,9 @@ export default async function (input, ctx) {
     score: result.score,
     grade: result.grade,
     lang: result.lang,
+    preset: result.preset,
+    presetChecks: result.presetChecks,
+    presetWarnings: result.presetWarnings,
     summary: result.summary,
     issues: result.issues,
     categories: result.categories,
@@ -65,6 +69,8 @@ export default async function (input, ctx) {
     cleaned,
     removedInvisible,
     removedPaste,
+    removedOpeners,
+    normalizedSpacing,
   };
 
   if (comparison) {

@@ -7,8 +7,12 @@ import {
   compareTexts,
   findMatches,
   formatReply,
+  formatCompareReply,
+  parseCompareCommand,
   preprocessText,
   CATEGORY_ORDER,
+  PRESET_ORDER,
+  VERSION,
 } from '../tgcloud/lib/slopcheck.js';
 
 test('clean RU text scores 0 and grade clean', () => {
@@ -320,4 +324,193 @@ test('v2.1 contract: check.js and Mini App support beforeText compare and share 
   assert.ok(htmlSrc.includes('После правки'));
   assert.ok(htmlSrc.includes('Скопировать бейдж'));
   assert.ok(htmlSrc.includes('@prfabr_slopcheck_bot'));
+});
+
+test('v2.2 VERSION is 2.2.0 and PRESET_ORDER contains all 4 presets', () => {
+  assert.equal(VERSION, '2.2.0');
+  assert.deepEqual(PRESET_ORDER, ['general', 'telegram', 'habr', 'devto']);
+});
+
+test('general preset is default and returns empty presetChecks', () => {
+  const r1 = analyzeText('Починили баг в очереди.');
+  const r2 = analyzeText('Починили баг в очереди.', { preset: 'general' });
+  const r3 = analyzeText('Починили баг в очереди.', { preset: 'unknown_preset' });
+  for (const r of [r1, r2, r3]) {
+    assert.equal(r.preset, 'general');
+    assert.deepEqual(r.presetChecks, []);
+    assert.equal(r.presetWarnings, 0);
+  }
+});
+
+test('telegram preset checks caption ceiling (pass / warn / fail)', () => {
+  const shortRes = analyzeText('Короткий пост для Telegram.', { preset: 'telegram' });
+  assert.equal(shortRes.presetChecks.find((c) => c.id === 'tg_caption_length')?.status, 'pass');
+
+  const midRes = analyzeText('А'.repeat(1200), { preset: 'telegram' });
+  const midCheck = midRes.presetChecks.find((c) => c.id === 'tg_caption_length');
+  assert.equal(midCheck?.status, 'warn');
+  assert.match(midCheck.message, /1024/);
+
+  const longRes = analyzeText('А'.repeat(4200), { preset: 'telegram' });
+  assert.equal(longRes.presetChecks.find((c) => c.id === 'tg_caption_length')?.status, 'fail');
+});
+
+test('telegram preset warns on excessive hashtags and emoji flood', () => {
+  const tags = 'Пост про релиз #dev #js #node #bot #tg #release';
+  const rTags = analyzeText(tags, { preset: 'telegram' });
+  assert.equal(rTags.presetChecks.find((c) => c.id === 'tg_hashtags')?.status, 'warn');
+
+  const emojis = 'Релиз готов ' + '🚀'.repeat(13);
+  const rEmojis = analyzeText(emojis, { preset: 'telegram' });
+  assert.equal(rEmojis.presetChecks.find((c) => c.id === 'tg_emoji_flood')?.status, 'warn');
+  assert.ok(rEmojis.presetWarnings >= 1);
+});
+
+test('habr preset fails on UTM params and Discord invites', () => {
+  const utmText = 'Читайте разбор: https://example.com/post?utm_source=habr&utm_medium=cpc';
+  const rUtm = analyzeText(utmText, { preset: 'habr' });
+  assert.equal(rUtm.presetChecks.find((c) => c.id === 'habr_utm')?.status, 'fail');
+  assert.equal(rUtm.presetChecks.find((c) => c.id === 'habr_discord_invite')?.status, 'pass');
+
+  const discordText = 'Заходите в чат: https://discord.gg/abcdef123 и https://discord.com/invite/xyz';
+  const rDiscord = analyzeText(discordText, { preset: 'habr' });
+  assert.equal(rDiscord.presetChecks.find((c) => c.id === 'habr_discord_invite')?.status, 'fail');
+});
+
+test('habr preset warns on 3+ consecutive ALL-CAPS words', () => {
+  const caps = 'Мы сделали САМЫЙ БЫСТРЫЙ СЕРВЕР для всех.';
+  const rCaps = analyzeText(caps, { preset: 'habr' });
+  assert.equal(rCaps.presetChecks.find((c) => c.id === 'habr_caps_run')?.status, 'warn');
+
+  const clean = 'Используем API и SQL для обработки данных.';
+  const rClean = analyzeText(clean, { preset: 'habr' });
+  assert.equal(rClean.presetChecks.find((c) => c.id === 'habr_caps_run')?.status, 'pass');
+});
+
+test('devto preset warns on long posts without headings', () => {
+  const noHead = 'We tuned our worker queue and latency dropped significantly. '.repeat(25);
+  const rNoHead = analyzeText(noHead, { preset: 'devto' });
+  assert.ok(noHead.length >= 1200);
+  assert.equal(rNoHead.presetChecks.find((c) => c.id === 'devto_structure')?.status, 'warn');
+
+  const withHead = '## Architecture\n' + noHead;
+  const rWithHead = analyzeText(withHead, { preset: 'devto' });
+  assert.equal(rWithHead.presetChecks.find((c) => c.id === 'devto_structure')?.status, 'pass');
+});
+
+test('devto preset warns on 3+ bare long URLs and AI filler intro', () => {
+  const draft = [
+    "Sure! Here is a draft for you:",
+    'Check https://example.com/documentation/getting-started-guide',
+    'Also https://example.com/reference/serverless-api-spec',
+    'And https://example.com/tutorials/deploy-zero-deps-bot',
+  ].join('\n');
+  const r = analyzeText(draft, { preset: 'devto' });
+  assert.equal(r.presetChecks.find((c) => c.id === 'devto_bare_urls')?.status, 'warn');
+  assert.equal(r.presetChecks.find((c) => c.id === 'devto_ai_intro')?.status, 'warn');
+  assert.equal(r.presetWarnings, 2);
+});
+
+test('compareTexts propagates preset option to both before and after', () => {
+  const before = 'Смотри https://example.com/?utm_source=test';
+  const after = 'Смотри https://example.com/';
+  const cmp = compareTexts(before, after, { preset: 'habr' });
+  assert.equal(cmp.preset, 'habr');
+  assert.equal(cmp.before.presetChecks.find((c) => c.id === 'habr_utm')?.status, 'fail');
+  assert.equal(cmp.after.presetChecks.find((c) => c.id === 'habr_utm')?.status, 'pass');
+});
+
+test('parseCompareCommand handles multiline, inline, and @botname forms', () => {
+  const multi = parseCompareCommand('/compare В современном мире\n---\nСократили задержку.');
+  assert.equal(multi.ok, true);
+  assert.equal(multi.before, 'В современном мире');
+  assert.equal(multi.after, 'Сократили задержку.');
+
+  const inline = parseCompareCommand('/compare старый текст --- новый текст');
+  assert.equal(inline.ok, true);
+  assert.equal(inline.before, 'старый текст');
+  assert.equal(inline.after, 'новый текст');
+
+  const withBot = parseCompareCommand('/compare@prfabr_slopcheck_bot draft A\n---\ndraft B');
+  assert.equal(withBot.ok, true);
+  assert.equal(withBot.before, 'draft A');
+  assert.equal(withBot.after, 'draft B');
+});
+
+test('parseCompareCommand rejects missing separator or empty side', () => {
+  assert.equal(parseCompareCommand('/compare').ok, false);
+  assert.equal(parseCompareCommand('/compare only one side').ok, false);
+  assert.equal(parseCompareCommand('/compare before\n---\n').ok, false);
+  assert.equal(parseCompareCommand('/compare --- after').ok, false);
+});
+
+test('formatCompareReply formats score delta, word delta, and categories', () => {
+  const before = 'В современном мире важно отметить инновационный подход.';
+  const after = 'Снизили время сборки на 35%.';
+  const cmp = compareTexts(before, after);
+  const reply = formatCompareReply(cmp);
+  assert.match(reply, /Сравнение «До \/ После»: \d+ → 0 \(−\d+\)/);
+  assert.match(reply, /Слова: \d+ → \d+/);
+  assert.match(reply, /Убраны:/);
+  assert.match(reply, /@prfabr/);
+});
+
+test('cleanText strips leading RU and EN AI opener lines only on first line', () => {
+  const ru = cleanText('Конечно! Вот переписанный вариант:\nСократили задержку с 400 до 90 мс.');
+  assert.equal(ru.removedOpeners, 1);
+  assert.equal(ru.cleaned, 'Сократили задержку с 400 до 90 мс.');
+
+  const en = cleanText("Sure! Here's your cleaned draft:\nLatency dropped from 400ms to 90ms.");
+  assert.equal(en.removedOpeners, 1);
+  assert.equal(en.cleaned, 'Latency dropped from 400ms to 90ms.');
+
+  const body = cleanText('Первая строка от автора.\nКонечно! Вот пример:\nТекст.');
+  assert.equal(body.removedOpeners, 0);
+  assert.ok(body.cleaned.includes('Конечно! Вот пример:'));
+});
+
+test('cleanText normalizes spacing and collapses 3+ newlines while preserving fenced code blocks', () => {
+  const input = [
+    'Line one   ',
+    '',
+    '',
+    '',
+    '```js',
+    'const a = 1;   ',
+    '',
+    '',
+    '',
+    'const b = 2;',
+    '```',
+    '',
+    '',
+    'Line two  ',
+  ].join('\n');
+  const res = cleanText(input);
+  assert.ok(res.normalizedSpacing > 0);
+  assert.ok(res.cleaned.includes('Line one\n\n```js'));
+  assert.ok(res.cleaned.includes('const a = 1;   \n\n\n\nconst b = 2;'));
+  assert.ok(res.cleaned.endsWith('Line two'));
+});
+
+test('v2.2 contract: check.js, message.js, and Mini App wire presets, /compare, and cleanup breakdown', () => {
+  const checkSrc = fs.readFileSync(new URL('../tgcloud/endpoints/check.js', import.meta.url), 'utf8');
+  for (const field of ['preset', 'presetChecks', 'presetWarnings', 'removedOpeners', 'normalizedSpacing']) {
+    assert.ok(checkSrc.includes(field), `check.js missing ${field}`);
+  }
+
+  const msgSrc = fs.readFileSync(new URL('../tgcloud/handlers/message.js', import.meta.url), 'utf8');
+  assert.ok(msgSrc.includes('/compare'));
+  assert.ok(msgSrc.includes('parseCompareCommand'));
+  assert.ok(msgSrc.includes('formatCompareReply'));
+  assert.ok(msgSrc.includes("const MINI_APP_URL = '';"));
+
+  const htmlSrc = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.ok(htmlSrc.includes('v2.2'));
+  assert.ok(htmlSrc.includes('data-preset="telegram"'));
+  assert.ok(htmlSrc.includes('data-preset="habr"'));
+  assert.ok(htmlSrc.includes('data-preset="devto"'));
+  assert.ok(htmlSrc.includes('Готовность к площадке'));
+  assert.ok(htmlSrc.includes('removedOpeners'));
+  assert.ok(htmlSrc.includes('normalizedSpacing'));
 });

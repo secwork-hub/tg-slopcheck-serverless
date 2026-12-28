@@ -1,7 +1,7 @@
 import { api, db } from 'sdk';
 import { sql } from 'sdk/db';
 import { checksMeta } from '../schema.js';
-import { analyzeText, formatReply } from '../lib/slopcheck.js';
+import { analyzeText, compareTexts, formatCompareReply, formatReply, parseCompareCommand } from '../lib/slopcheck.js';
 
 const MAX_LEN = 4000;
 
@@ -9,6 +9,7 @@ const START_TEXT = [
   'Пришли черновик (RU/EN) — проверю на невидимые символы, гомоглифы, хвосты вставки и AI-штампы.',
   'Блоки кода (```...```), inline-код и URL игнорируются автоматически.',
   'Inline в любом чате: @prfabr_slopcheck_bot <текст>',
+  'Сравнить правку: /compare <до>\n---\n<после>',
   'Текст никуда не сохраняется. Считаются только дневные счётчики.',
   'Канал и разборы: @prfabr',
 ].join('\n');
@@ -18,7 +19,8 @@ const HELP_TEXT = [
   'Шкала: 0 = чисто (clean), 1–24 (mild), 25–54 (sloppy), 55–100 (toxic).',
   'Категории: AI-штампы, канцелярит, вода/вступления, хайп, повторы/структура, перегруз разметкой.',
   'Markdown/код: fenced code, inline code и URL не дают ложных срабатываний.',
-  'Команды: /start, /help, /stats.',
+  'Сравнение в чате: /compare <текст до>\n---\n<текст после>.',
+  'Команды: /start, /help, /compare, /stats.',
   'Канал и разборы: @prfabr',
 ].join('\n');
 
@@ -120,6 +122,45 @@ export default async function (message, ctx) {
     } catch (_err) {
       await api.sendMessage({ chat_id: chatId, text: 'Сводка временно недоступна.' });
     }
+    return;
+  }
+
+  if (/^\/compare(?:@[A-Za-z0-9_]+)?(?:\s|$)/i.test(text)) {
+    const parsed = parseCompareCommand(text);
+    if (!parsed.ok) {
+      await api.sendMessage({
+        chat_id: chatId,
+        text: [
+          'Формат команды /compare:',
+          '/compare <текст до>',
+          '---',
+          '<текст после>',
+          '',
+          'Пример:',
+          '/compare В современном мире важно отметить...',
+          '---',
+          'Сократили задержку API с 420 мс до 95 мс.',
+        ].join('\n'),
+      });
+      return;
+    }
+
+    const beforeClipped = parsed.before.length > MAX_LEN ? parsed.before.slice(0, MAX_LEN) : parsed.before;
+    const afterClipped = parsed.after.length > MAX_LEN ? parsed.after.slice(0, MAX_LEN) : parsed.after;
+    const comparison = compareTexts(beforeClipped, afterClipped);
+
+    try {
+      await recordMeta(comparison.after.lang, comparison.after.score);
+    } catch (_err) {
+      // Counter failure must not block user reply.
+    }
+
+    let reply = formatCompareReply(comparison);
+    if (parsed.before.length > MAX_LEN || parsed.after.length > MAX_LEN) {
+      reply += `\n(Сравнены первые ${MAX_LEN} символов каждого фрагмента.)`;
+    }
+
+    await api.sendMessage({ chat_id: chatId, text: reply, reply_markup: SHARE_MARKUP });
     return;
   }
 
