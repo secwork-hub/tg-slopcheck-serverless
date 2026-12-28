@@ -61,6 +61,44 @@
       box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.35);
     }
 
+
+    .preset-bar {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .preset-btn {
+      flex: none;
+      padding: 6px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font: 600 12px/1.2 inherit;
+      cursor: pointer;
+    }
+    .preset-btn.active {
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .pill-pass {
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.12);
+      border-color: rgba(34, 197, 94, 0.35);
+    }
+    .pill-warn {
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+    .pill-fail {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.16);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+
     .field-label {
       display: block;
       font-size: 12px;
@@ -236,12 +274,20 @@
   <div class="wrap">
     <header>
       <h1>SlopCheck Editor</h1>
-      <span class="badge">v2.1 · 0 = чисто · 100 = слоп</span>
+      <span class="badge">v2.2 · 0 = чисто · 100 = слоп</span>
     </header>
 
     <div class="mode-switch" role="tablist" aria-label="Режим проверки">
       <button id="modeSingleBtn" class="mode-btn active" type="button" role="tab" aria-selected="true">Проверка</button>
       <button id="modeCompareBtn" class="mode-btn" type="button" role="tab" aria-selected="false">До / После</button>
+    </div>
+
+
+    <div class="preset-bar" role="group" aria-label="Пресет площадки">
+      <button class="preset-btn active" type="button" data-preset="general">Общий</button>
+      <button class="preset-btn" type="button" data-preset="telegram">Telegram</button>
+      <button class="preset-btn" type="button" data-preset="habr">Хабр</button>
+      <button class="preset-btn" type="button" data-preset="devto">Dev.to</button>
     </div>
 
     <div id="singlePane">
@@ -261,7 +307,7 @@
 
     <div class="row">
       <button id="checkBtn" class="btn-primary">Проверить</button>
-      <button id="cleanBtn" class="btn-secondary" disabled>Очистить мусор</button>
+      <button id="cleanBtn" class="btn-secondary" disabled>Очистить</button>
     </div>
 
     <div id="error" class="card hidden muted"></div>
@@ -287,6 +333,10 @@
         <span id="langBadge" class="badge">ru</span>
       </div>
       <div id="summary" style="margin-top:4px"></div>
+      <div id="presetWrap" class="hidden">
+        <div class="section-label">Готовность к площадке</div>
+        <div id="presetPills" class="pills"></div>
+      </div>
       <div id="catWrap" class="hidden">
         <div class="section-label">Категории</div>
         <div id="catChips" class="pills"></div>
@@ -342,6 +392,9 @@
       const catWrap = document.getElementById('catWrap');
       const catChips = document.getElementById('catChips');
       const pillsEl = document.getElementById('pills');
+      const presetWrap = document.getElementById('presetWrap');
+      const presetPills = document.getElementById('presetPills');
+      const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
       const tipsWrap = document.getElementById('tipsWrap');
       const tipsList = document.getElementById('tipsList');
       const previewEl = document.getElementById('preview');
@@ -364,7 +417,9 @@
       };
 
       let mode = 'single';
+      let preset = 'general';
       let lastCleaned = '';
+      let lastCleanupBreakdown = '';
       let lastBadgeText = '';
       let toastTimer = null;
 
@@ -439,6 +494,39 @@
         }
       }
 
+      function setPreset(nextPreset) {
+        preset = nextPreset || 'general';
+        for (const btn of presetBtns) {
+          btn.classList.toggle('active', btn.getAttribute('data-preset') === preset);
+        }
+      }
+
+      function renderPresetChecks(activePreset, checks) {
+        presetPills.textContent = '';
+        if (!activePreset || activePreset === 'general' || !Array.isArray(checks) || checks.length === 0) {
+          presetWrap.classList.add('hidden');
+          return;
+        }
+        presetWrap.classList.remove('hidden');
+        for (const item of checks) {
+          const span = document.createElement('span');
+          const status = item.status === 'fail' ? 'fail' : item.status === 'warn' ? 'warn' : 'pass';
+          const icon = status === 'fail' ? '✕ ' : status === 'warn' ? '! ' : '✓ ';
+          span.className = 'pill pill-' + status;
+          span.textContent = icon + (item.message || item.id);
+          presetPills.appendChild(span);
+        }
+      }
+
+      function buildCleanupBreakdown(data) {
+        const parts = [];
+        if (data.removedInvisible > 0) parts.push('невидимых: ' + data.removedInvisible);
+        if (data.removedPaste > 0) parts.push('вставки: ' + data.removedPaste);
+        if (data.removedOpeners > 0) parts.push('AI-вступлений: ' + data.removedOpeners);
+        if (data.normalizedSpacing > 0) parts.push('пробелов/переносов: ' + data.normalizedSpacing);
+        return parts.length ? 'Очищено (' + parts.join(', ') + ')' : 'Очищено и скопировано';
+      }
+
       function renderComparison(comparison) {
         if (!comparison) {
           deltaBanner.classList.add('hidden');
@@ -492,6 +580,7 @@
         resEl.classList.remove('hidden');
 
         renderComparison(data.comparison);
+        renderPresetChecks(data.preset || preset, data.presetChecks || []);
 
         const score = Number(data.score || 0);
         const grade = data.grade || (score === 0 ? 'clean' : score < 25 ? 'mild' : score < 55 ? 'sloppy' : 'toxic');
@@ -545,12 +634,16 @@
 
         renderPreview(text, data.matches || []);
         lastCleaned = typeof data.cleaned === 'string' ? data.cleaned : text;
-        cleanBtn.disabled = !(data.removedInvisible > 0 || data.removedPaste > 0);
+        cleanBtn.disabled = !(data.removedInvisible > 0 || data.removedPaste > 0 || data.removedOpeners > 0 || data.normalizedSpacing > 0);
+        lastCleanupBreakdown = buildCleanupBreakdown(data);
         lastBadgeText = buildBadgeText(data);
       }
 
       modeSingleBtn.addEventListener('click', function () { setMode('single'); });
       modeCompareBtn.addEventListener('click', function () { setMode('compare'); });
+      for (const btn of presetBtns) {
+        btn.addEventListener('click', function () { setPreset(btn.getAttribute('data-preset')); });
+      }
 
       checkBtn.addEventListener('click', function () {
         let payload;
@@ -562,12 +655,12 @@
             showError('Заполни оба поля: «До правки» и «После правки».');
             return;
           }
-          payload = { text: afterText, beforeText: beforeText };
+          payload = { text: afterText, beforeText: beforeText, preset: preset };
           targetText = afterText;
         } else {
           const text = inputEl.value.trim();
           if (!text) { showError('Вставь текст для проверки.'); return; }
-          payload = { text: text };
+          payload = { text: text, preset: preset };
           targetText = text;
         }
 
@@ -601,7 +694,7 @@
         if (tg && tg.HapticFeedback) {
           tg.HapticFeedback.notificationOccurred('success');
         }
-        showToast('Очищено и скопировано');
+        showToast(lastCleanupBreakdown || 'Очищено и скопировано');
       });
 
       shareBtn.addEventListener('click', function () {

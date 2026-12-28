@@ -11,6 +11,13 @@ Zero-dependency RU/EN AI-slop checker bot (**Bot + Inline Mode + Mini App**) bui
 - **Privacy by design** — raw user text is never persisted; only aggregate daily counters (`checks_meta`) are stored.
 - **`/stats` command & inline share buttons** — ready to plug into editorial teams.
 
+## What's new in v2.2
+- **Publication Presets (`general` | `telegram` | `habr` | `devto`)** — `analyzeText(text, { preset })` and `compareTexts(before, after, { preset })` return additive `preset`, `presetChecks`, and `presetWarnings` with platform checks (Telegram caption/hashtag/emoji limits, Habr UTM/Discord/ALL-CAPS rules, Dev.to headings/bare URLs/AI intro checks).
+- **Chat `/compare` command** — send `/compare <before>\n---\n<after>` (or inline `---`) directly in Telegram chat; `parseCompareCommand` and `formatCompareReply` are exported as pure helpers.
+- **Safe structural auto-cleanup** — `cleanText(text)` now strips leading conversational AI opener lines (first line only), collapses `3+` consecutive newlines to `2`, and trims trailing spaces strictly outside fenced code blocks, reporting `removedOpeners` and `normalizedSpacing`.
+- **Mini App v2.2** — preset selector bar (**Общий / Telegram / Хабр / Dev.to**), channel-readiness pills, and cleanup breakdown toast when clicking **«Очистить»**.
+- **Expanded test suite** — 48 tests using `node --test` (zero external dependencies).
+
 ## What's new in v2.1
 - **Before / After Compare mode** — `compareTexts(beforeText, afterText)` in `tgcloud/lib/slopcheck.js` computes `scoreDelta`, `improved`, `wordDelta`, `resolvedCategories`, `newCategories`, and RU/EN summaries with zero dependencies.
 - **Additive `beforeText` API support** — `POST /check` (and `tg.Serverless.call('check', { text: afterText, beforeText })`) returns `comparison` alongside all existing single-text fields.
@@ -41,6 +48,12 @@ node --test test/slopcheck.test.mjs
 
 ## Русский
 Серверлес-бот для Telegram (`@tgcloud/cli`) без единой npm-зависимости: обычный чат, **inline-режим** (`@prfabr_slopcheck_bot <текст>`) и **Mini App редактор** с подсветкой штампов и очисткой мусора вставки в один клик.
+
+В **v2.2** добавлены:
+- пресеты публикации (**Общий / Telegram / Хабр / Dev.to**) с аддитивными полями `preset`, `presetChecks` и `presetWarnings` в API и цветными пиллами готовности в Mini App;
+- команда чата **`/compare <до>\n---\n<после>`** (плюс чистые хелперы `parseCompareCommand` и `formatCompareReply`);
+- безопасная структурная очистка в `cleanText`: удаление AI-вступлений строго на первой строке, сжатие 3+ переносов строк до 2 и обрезка хвостовых пробелов вне fenced code blocks (`removedOpeners`, `normalizedSpacing`);
+- расширенный набор из 48 автотестов на `node --test`.
 
 В **v2.1** добавлены:
 - режим сравнения **«До / После»** (`compareTexts(beforeText, afterText)`) с расчётом дельты балла, дельты слов, убранных/новых категорий и RU/EN сводок;
